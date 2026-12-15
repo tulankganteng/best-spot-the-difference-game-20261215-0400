@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kembar di Dermaga Senja — Spot the Difference</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#14102a;color:#fff7e8;font-family:Georgia,'Times New Roman',serif;overflow:hidden}
+#wrap{width:1280px;height:720px;margin:0 auto;position:relative;background:radial-gradient(1000px 520px at 50% -10%,#4a2c6d,#14102a 65%)}
+header{display:flex;align-items:center;gap:18px;padding:14px 26px 6px}
+h1{font-size:30px;margin:0;letter-spacing:.5px}h1 span{color:#ffc95e;font-style:italic}
+.sub{font-family:system-ui,sans-serif;font-size:13px;color:#cfc3ec;margin-top:2px}
+.pill{margin-left:auto;background:#241a45;border:1px solid #5b4396;border-radius:14px;padding:8px 14px;text-align:center;min-width:104px}
+.pill b{display:block;font-size:22px;color:#ffc95e;font-family:system-ui,sans-serif}.pill small{font-family:system-ui,sans-serif;font-size:10px;letter-spacing:1.5px;color:#b7a8e0}
+#remain{border-color:#ffc95e;background:#3a2456}#remain b{font-size:28px}
+#bar{display:flex;align-items:center;gap:10px;padding:4px 26px 10px;font-family:system-ui,sans-serif;font-size:13px}
+button{background:#33225e;color:#fff7e8;border:1px solid #6d52b3;border-radius:999px;padding:7px 14px;cursor:pointer;font:600 13px system-ui}
+button:hover{background:#472f80}button.on{background:#ffc95e;color:#33225e;border-color:#ffc95e}
+#dots{display:flex;gap:7px;margin-left:8px}.dot{width:15px;height:15px;border-radius:50%;border:2px solid #ffc95e;background:transparent}.dot.found{background:#7ee2a0;border-color:#7ee2a0}
+#msg{margin-left:auto;color:#ffe1a1;font-weight:600}
+canvas{display:block;margin:0 auto;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.5);cursor:crosshair}
+footer{padding:9px 26px;font-family:system-ui,sans-serif;font-size:12.5px;color:#b7a8e0;display:flex;gap:22px}
+footer b{color:#fff7e8}
+#overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(16,10,36,.62);backdrop-filter:blur(2px)}
+.card{background:#241a45;border:2px solid #ffc95e;border-radius:22px;padding:34px 48px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.6)}
+.card h2{font-size:40px;margin:0 0 8px;color:#ffc95e}.card p{font-family:system-ui,sans-serif;color:#e6dcff;line-height:1.55}
+.card button{font-size:16px;padding:11px 26px;background:#ffc95e;color:#33225e}
+</style></head><body>
+<div id="wrap">
+<header><div><h1>Kembar di <span>Dermaga Senja</span></h1><div class="sub" id="levelName">Level 1 · Dermaga Senja — two harbours, almost twins. Click every difference, on either picture.</div></div>
+<div class="pill" id="remain"><b id="remainN">7</b><small>STILL TO FIND</small></div>
+<div class="pill"><b id="score">0</b><small>SCORE</small></div>
+<div class="pill"><b id="time">3:00</b><small>TIME LEFT</small></div>
+<div class="pill"><b id="combo">×1</b><small>COMBO</small></div></header>
+<div id="bar"><span id="levels"></span><button id="hintBtn">💡 Hint (3)</button><button id="restartBtn">↺ Restart level</button><button id="soundBtn">🔊 Sound</button><div id="dots"></div><div id="msg">Find them all before the lanterns go out…</div></div>
+<canvas id="cv" width="1228" height="512"></canvas>
+<footer><span><b>Mouse</b> click a difference on either side</span><span><b>←→↑↓</b> move the brass reticle · <b>Enter</b> mark</span><span><b>H</b> hint · <b>R</b> restart · <b>M</b> mute · <b>1–5</b> level</span><span>Wrong click: −8 seconds, combo resets</span></footer>
+<div id="overlay"><div class="card"><h2 id="ovTitle">Level complete!</h2><p id="ovText"></p><button id="ovBtn">Next level →</button></div></div>
+</div>
+<script>
+"use strict";
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=1228,H=512,PW=596,PH=512,GAP=36; // panel w/h, gap between panels
+const $=id=>document.getElementById(id);
+// ---------- levels: palette + which differences are live ----------
+const LEVELS=[
+{name:"Dermaga Senja",en:"Dusk Dock",sky:["#2b1b52","#7a3b69","#e88a4e"],sea:["#274b73","#173a5e"],hill:"#3d2a63",house:["#5b3a6e","#6e4460","#4a3566","#7a4a52"],roof:"#2e1f47",sun:"#ffd98a",sunY:.19,diffs:["sail","lantern","cat","flag","moon","window","buoy"]},
+{name:"Pasar Pagi",en:"Morning Market",sky:["#7ec8e3","#bfe6ef","#fff0c4"],sea:["#3f9db8","#2a7d99"],hill:"#5f9e7a",house:["#e8b04b","#d97b4f","#c65d63","#e5d3a1"],roof:"#8a4b3a",sun:"#fff3b0",sunY:.20,diffs:["sign","crate","gull","awning","fish","star","smoke","umbrella"]},
+{name:"Kebun Teh Hujan",en:"Rainy Tea Garden",sky:["#3d5a73","#6d93a8","#c8d8c9"],sea:["#4a7d6b","#35604f"],hill:"#2f5d46",house:["#7a6a52","#5d6e5a","#8a7a5c","#4f6355"],roof:"#33473a",sun:"#e8f0d8",sunY:.24,diffs:["cat","window","flag","crate","smoke","lantern","gull","buoy","clock"]},
+{name:"Stasiun Malam",en:"Night Station",sky:["#0d1233","#27336e","#5a4a8a"],sea:["#1c2a52","#121e40"],hill:"#1a2148",house:["#3a3f6e","#4a3a63","#333a5e","#54406b"],roof:"#191d3d",sun:"#f4ecd8",sunY:.18,diffs:["moon","star","clock","sign","window","lantern","sail","fish","awning","umbrella"]},
+{name:"Pelabuhan Fajar",en:"Dawn Harbour — final",sky:["#3a2a6e","#b85c7a","#ffc98a"],sea:["#2a5a7d","#1d4466"],hill:"#453064",house:["#6e4a63","#7d5248","#5a406e","#8a5a52"],roof:"#38244d",sun:"#ffe9b0",sunY:.20,diffs:["sail","cat","flag","sign","crate","gull","moon","window","buoy","clock","fish","star"]}];
+// difference anchors, normalised panel coords (x,y,radius px, label)
+const DIFFS={
+ sail:{x:.30,y:.60,r:52,label:"the big sail changed colour"},
+ lantern:{x:.83,y:.33,r:42,label:"a lantern is missing"},
+ cat:{x:.63,y:.735,r:38,label:"the dock cat vanished"},
+ flag:{x:.155,y:.335,r:40,label:"the harbour flag changed colour"},
+ moon:{x:.815,y:.19,r:46,label:"the moon changed phase"},
+ window:{x:.60,y:.43,r:40,label:"a window went dark"},
+ buoy:{x:.90,y:.83,r:40,label:"the buoy lost its stripe"},
+ sign:{x:.50,y:.335,r:46,label:"the sign says something else"},
+ crate:{x:.245,y:.69,r:42,label:"a crate is missing"},
+ gull:{x:.36,y:.17,r:42,label:"a gull flew away"},
+ awning:{x:.66,y:.52,r:46,label:"the stall awning changed stripes"},
+ fish:{x:.55,y:.86,r:42,label:"a fish stopped jumping"},
+ star:{x:.10,y:.13,r:38,label:"a bright star appeared"},
+ smoke:{x:.88,y:.27,r:44,label:"the chimney stopped smoking"},
+ umbrella:{x:.79,y:.68,r:42,label:"the umbrella changed colour"},
+ clock:{x:.50,y:.20,r:42,label:"the clock tells another time"}};
+let level=0,found=new Set(),score=0,combo=1,timeLeft=180,hints=3,playing=true,muted=false,t0=performance.now(),reticle={x:.5,y:.5,side:0},shake=0,hintPulse=null,particles=[],floaters=[],best=+(localStorage.getItem('kembar-best')||0);
+const q=new URLSearchParams(location.search),shot=q.get('shot');
+if(q.get('level'))level=Math.min(4,Math.max(0,+q.get('level')-1));
+// ---------- sound ----------
+let AC=null;function tone(f,d=.16,type='sine',g=.12,when=0){if(muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),v=AC.createGain();o.type=type;o.frequency.value=f;v.gain.setValueAtTime(g,AC.currentTime+when);v.gain.exponentialRampToValueAtTime(.001,AC.currentTime+when+d);o.connect(v).connect(AC.destination);o.start(AC.currentTime+when);o.stop(AC.currentTime+when+d+.02)}catch(e){}}
+const sGood=()=>{tone(880,.14);tone(1318,.22,'sine',.12,.09)},sBad=()=>tone(170,.25,'sawtooth',.07),sWin=()=>[523,659,784,1046].forEach((f,i)=>tone(f,.3,'triangle',.13,i*.13));
+// ---------- drawing helpers ----------
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function circ(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}
+function tri(x1,y1,x2,y2,x3,y3,c){ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.lineTo(x3,y3);ctx.closePath();ctx.fill()}
+function line(x1,y1,x2,y2,c,w=2){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+// ---------- one harbour picture; side 0 = original, side 1 = altered ----------
+function drawScene(ox,side,t){
+ const L=LEVELS[level],D=id=>side===1&&L.diffs.includes(id);
+ ctx.save();rr(ox,0,PW,PH,14);ctx.clip();
+ const sky=ctx.createLinearGradient(0,0,0,PH*.66);sky.addColorStop(0,L.sky[0]);sky.addColorStop(.62,L.sky[1]);sky.addColorStop(1,L.sky[2]);
+ ctx.fillStyle=sky;ctx.fillRect(ox,0,PW,PH*.66);
+ // stars
+ for(let i=0;i<46;i++){const sx=ox+((i*137)%PW),sy=(i*61)%(PH*.42);ctx.globalAlpha=.25+.55*Math.abs(Math.sin(t*.001+i));circ(sx,sy,i%7?1.4:2.2,'#fff7e8')}
+ ctx.globalAlpha=1;
+ if(D('star')){const x=ox+.10*PW,y=.13*PH;ctx.fillStyle='#ffe98a';ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?6:16;ctx[i?'lineTo':'moveTo'](x+Math.cos(a)*r,y+Math.sin(a)*r)}ctx.closePath();ctx.fill()}
+ // sun / moon
+ const mx=ox+.815*PW,my=L.sunY*PH;circ(mx,my,30,L.sun);ctx.globalAlpha=.35;circ(mx,my,44,L.sun);ctx.globalAlpha=1;
+ if(D('moon'))circ(mx+15,my-8,25,L.sky[1]);
+ // clouds
+ ctx.fillStyle='rgba(255,247,232,.75)';
+ [[.18,.14,1],[.55,.10,.75],[.70,.24,.6]].forEach(([cx,cy,s],i)=>{const x=ox+((cx*PW+t*.008*(i+1))%(PW+140))-70,y=cy*PH;[[0,0,34],[30,4,26],[-30,5,24],[8,-12,24]].forEach(([dx,dy,r])=>circ(x+dx*s,y+dy*s,r*s,'rgba(255,247,232,.75)'))});
+ // gulls (identical motion both sides)
+ const gulls=D('gull')?2:3;
+ for(let i=0;i<gulls;i++){const gx=ox+(.30+i*.07)*PW+Math.sin(t*.0007+i*2)*10,gy=(.15+i*.035)*PH+Math.cos(t*.001+i)*4,fl=Math.sin(t*.008+i*2)*6;
+  ctx.strokeStyle='#fff7e8';ctx.lineWidth=2.6;ctx.beginPath();ctx.moveTo(gx-13,gy+fl);ctx.quadraticCurveTo(gx-4,gy-6,gx,gy);ctx.quadraticCurveTo(gx+4,gy-6,gx+13,gy+fl);ctx.stroke()}
+ // hills + volcano
+ tri(ox-30,PH*.66,ox+PW*.34,PH*.30,ox+PW*.62,PH*.66,L.hill);
+ tri(ox+PW*.42,PH*.66,ox+PW*.78,PH*.38,ox+PW+30,PH*.66,L.hill);
+ tri(ox+PW*.295,PH*.365,ox+PW*.34,PH*.30,ox+PW*.385,PH*.365,'rgba(255,247,232,.85)');
+ // clock tower centre-back
+ const tx=ox+PW*.50;ctx.fillStyle=L.roof;ctx.fillRect(tx-17,PH*.20,34,PH*.34);tri(tx-24,PH*.20,tx,PH*.115,tx+24,PH*.20,L.roof);
+ circ(tx,PH*.20,19,'#fff7e8');ctx.strokeStyle='#33225e';ctx.lineWidth=2.4;ctx.beginPath();ctx.arc(tx,PH*.20,19,0,7);ctx.stroke();
+ const ha=D('clock')?2.4:-.7,ma=D('clock')?-.4:2.2;
+ line(tx,PH*.20,tx+Math.sin(ha)*10,PH*.20-Math.cos(ha)*10,'#33225e',3);line(tx,PH*.20,tx+Math.sin(ma)*14,PH*.20-Math.cos(ma)*14,'#33225e',2);
+ // houses row
+ const houses=[[.045,.40,.17],[.225,.36,.16],[.565,.38,.17],[.745,.42,.16]];
+ houses.forEach(([hx,hy,hw],i)=>{const x=ox+hx*PW,y=hy*PH,w=hw*PW,h=PH*.66-y;
+  ctx.fillStyle=L.house[i%4];ctx.fillRect(x,y,w,h);tri(x-7,y,x+w/2,y-34,x+w+7,y,L.roof);
+  for(let rI=0;rI<2;rI++)for(let cI=0;cI<2;cI++){const wx=x+14+cI*(w-40),wy=y+18+rI*40;
+   const dark=D('window')&&i===2&&rI===0&&cI===0;
+   ctx.fillStyle=dark?'#241a45':'#ffd98a';rr(wx,wy,20,26,3);ctx.fill();line(wx+10,wy,wx+10,wy+26,'rgba(51,34,94,.6)',2)}
+  if(i===3){ctx.fillStyle=L.roof;ctx.fillRect(x+w-24,y-52,13,34);
+   if(!D('smoke'))for(let s=0;s<4;s++){ctx.globalAlpha=.5-s*.1;circ(x+w-17+Math.sin(t*.001+s)*5+s*6,y-62-s*17,8+s*4,'#fff7e8')}ctx.globalAlpha=1}});
+ // market sign
+ const sx=ox+PW*.50,sy=PH*.335;ctx.fillStyle='#4a2f22';ctx.fillRect(sx-4,sy,8,PH*.66-sy);
+ ctx.fillStyle='#7a4a2e';rr(sx-72,sy-24,144,40,8);ctx.fill();ctx.strokeStyle='#ffc95e';ctx.lineWidth=2;rr(sx-72,sy-24,144,40,8);ctx.stroke();
+ ctx.fillStyle='#fff7e8';ctx.font='bold 19px Georgia';ctx.textAlign='center';ctx.fillText(D('sign')?'PASAR SEPI':'PASAR SENJA',sx,sy+3);
+ // stall awning right
+ const ax=ox+PW*.66,ay=PH*.52;for(let i=0;i<6;i++){ctx.fillStyle=(i%2===0)!==D('awning')?'#c65d63':'#fff0d8';ctx.beginPath();ctx.moveTo(ax-62+i*21,ay);ctx.lineTo(ax-41+i*21,ay);ctx.lineTo(ax-36+i*21,ay+24);ctx.lineTo(ax-57+i*21,ay+24);ctx.closePath();ctx.fill()}
+ ctx.fillStyle='#5d3a26';ctx.fillRect(ax-56,ay+24,112,10);ctx.fillRect(ax-52,ay+34,8,PH*.66-ay-34);ctx.fillRect(ax+44,ay+34,8,PH*.66-ay-34);
+ ['#e88a4e','#7ee2a0','#e85d75','#ffc95e','#9a7ee2'].forEach((c,i)=>circ(ax-40+i*20,ay+16,9,c));
+ // flag pole left
+ const fx=ox+PW*.155;ctx.fillStyle='#3a2a4a';ctx.fillRect(fx-2,PH*.30,4,PH*.36);
+ const sway=Math.sin(t*.003)*5;ctx.fillStyle=D('flag')?'#3f9db8':'#e85d75';
+ ctx.beginPath();ctx.moveTo(fx+2,PH*.305);ctx.quadraticCurveTo(fx+30,PH*.315+sway,fx+52,PH*.335+sway);ctx.quadraticCurveTo(fx+28,PH*.355+sway,fx+2,PH*.365);ctx.closePath();ctx.fill();
+ circ(fx,PH*.295,5,'#ffc95e');
+ // sea
+ const sea=ctx.createLinearGradient(0,PH*.66,0,PH);sea.addColorStop(0,L.sea[0]);sea.addColorStop(1,L.sea[1]);
+ ctx.fillStyle=sea;ctx.fillRect(ox,PH*.66,PW,PH*.34);
+ ctx.strokeStyle='rgba(255,247,232,.35)';ctx.lineWidth=2;
+ for(let i=0;i<16;i++){const wy=PH*(.70+(i%5)*.062),wx=ox+((i*173+t*.02)%(PW+80))-40;ctx.beginPath();ctx.moveTo(wx,wy);ctx.quadraticCurveTo(wx+16,wy-5,wx+32,wy);ctx.stroke()}
+ ctx.globalAlpha=.4;ctx.fillStyle=L.sun;ctx.fillRect(mx-13,PH*.66,26,PH*.30);ctx.globalAlpha=1;
+ // dock
+ ctx.fillStyle='#5d3a26';ctx.fillRect(ox,PH*.715,PW*.80,13);
+ for(let i=0;i<9;i++)ctx.fillRect(ox+18+i*PW*.09,PH*.715,9,PH*.16);
+ ctx.strokeStyle='rgba(0,0,0,.25)';for(let i=0;i<14;i++)line(ox+i*PW*.058,PH*.715,ox+i*PW*.058,PH*.715+13,'rgba(0,0,0,.25)',2);
+ // crates
+ const crate=(x,y,s)=>{ctx.fillStyle='#9a6a3f';ctx.fillRect(x,y,s,s);ctx.strokeStyle='#5d3a26';ctx.lineWidth=3;ctx.strokeRect(x,y,s,s);line(x,y,x+s,y+s,'#5d3a26',2);line(x+s,y,x,y+s,'#5d3a26',2)};
+ crate(ox+PW*.155,PH*.715-42,42);crate(ox+PW*.155+8,PH*.715-78,34);if(!D('crate'))crate(ox+PW*.215,PH*.715-38,38);
+ circ(ox+PW*.155+21,PH*.715-84,10,'#e88a4e');circ(ox+PW*.155+36,PH*.715-80,9,'#ffc95e');
+ // umbrella + fisher silhouette
+ const ux=ox+PW*.79,uy=PH*.68;ctx.strokeStyle='#33225e';ctx.lineWidth=3;line(ux,uy,ux+8,uy+52,'#33225e',3);
+ ctx.fillStyle=D('umbrella')?'#3f9db8':'#e85d75';ctx.beginPath();ctx.arc(ux,uy,44,Math.PI,0);ctx.closePath();ctx.fill();
+ ctx.fillStyle='rgba(255,247,232,.85)';for(let i=-2;i<=2;i++)tri(ux,uy-44,ux+i*18-8,uy,ux+i*18+8,uy,'rgba(255,247,232,.35)');
+ circ(ux+4,uy+34,10,'#2e1f47');ctx.fillStyle='#2e1f47';rr(ux-6,uy+42,22,34,8);ctx.fill();
+ // cat on dock
+ if(!D('cat')){const cx=ox+PW*.63,cy=PH*.735;ctx.fillStyle='#241a35';
+  ctx.beginPath();ctx.ellipse(cx,cy,21,13,0,0,7);ctx.fill();circ(cx+19,cy-11,11,'#241a35');
+  tri(cx+11,cy-18,cx+14,cy-30,cx+19,cy-19,'#241a35');tri(cx+21,cy-19,cx+27,cy-30,cx+29,cy-17,'#241a35');
+  ctx.strokeStyle='#241a35';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(cx-19,cy);ctx.quadraticCurveTo(cx-34,cy-16+Math.sin(t*.004)*4,cx-28,cy-30);ctx.stroke();
+  circ(cx+23,cy-12,2,'#7ee2a0')}
+ // lantern string
+ const lx0=ox+PW*.06,lx1=ox+PW*.94,ly=PH*.40;
+ ctx.strokeStyle='rgba(36,26,53,.8)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(lx0,ly-58);ctx.quadraticCurveTo(ox+PW*.5,ly+16,lx1,ly-58);ctx.stroke();
+ for(let i=0;i<9;i++){if(D('lantern')&&i===7)continue;const p=i/8,x=lx0+(lx1-lx0)*p,y=(1-p)*(1-p)*(ly-58)+2*(1-p)*p*(ly+16)+p*p*(ly-58)+Math.sin(t*.002+i)*2;
+  const cols=['#e85d75','#ffc95e','#7ee2a0','#6ec8e8','#e88a4e'];ctx.fillStyle=cols[i%5];
+  ctx.beginPath();ctx.ellipse(x,y+15,11,14,0,0,7);ctx.fill();ctx.fillStyle='#33225e';ctx.fillRect(x-6,y-2,12,4);ctx.fillRect(x-6,y+27,12,4);
+  ctx.globalAlpha=.28;circ(x,y+15,21,cols[i%5]);ctx.globalAlpha=1}
+ // big boat centre-left
+ const bx=ox+PW*.30,by=PH*.80+Math.sin(t*.0016)*3;
+ ctx.fillStyle='#7a3b2e';ctx.beginPath();ctx.moveTo(bx-86,by);ctx.lineTo(bx+92,by);ctx.lineTo(bx+62,by+34);ctx.lineTo(bx-56,by+34);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#ffc95e';ctx.fillRect(bx-86,by-7,178,8);
+ line(bx,by-6,bx,by-148,'#4a2f22',5);
+ tri(bx+5,by-146,bx+5,by-14,bx+76,by-14,D('sail')?'#3f9db8':'#fff0d8');
+ tri(bx-5,by-132,bx-5,by-14,bx-58,by-14,D('sail')?'#fff0d8':'#e85d75');
+ ctx.fillStyle=D('sail')?'#e85d75':'#3f9db8';ctx.beginPath();ctx.arc(bx+30,by-72,15,0,7);ctx.fill();
+ circ(bx-30,by-20,9,'#2e1f47');ctx.fillStyle='#2e1f47';rr(bx-39,by-12,18,16,6);ctx.fill();
+ // small boat right + buoy + fish
+ const sx2=ox+PW*.86,sy2=PH*.90+Math.cos(t*.0018)*3;
+ ctx.fillStyle='#33506e';ctx.beginPath();ctx.moveTo(sx2-52,sy2);ctx.lineTo(sx2+56,sy2);ctx.lineTo(sx2+36,sy2+22);ctx.lineTo(sx2-34,sy2+22);ctx.closePath();ctx.fill();
+ line(sx2,sy2,sx2,sy2-62,'#4a2f22',4);tri(sx2+4,sy2-60,sx2+4,sy2-6,sx2+40,sy2-6,'#ffc95e');
+ const buy=ox+PW*.90,buoyY=PH*.83+Math.sin(t*.0024)*4;
+ circ(buy,buoyY,17,'#e85d75');if(!D('buoy')){ctx.fillStyle='#fff7e8';ctx.fillRect(buy-17,buoyY-6,34,11)}
+ circ(buy,buoyY-20,6,'#ffc95e');
+ if(!D('fish')){const fx2=ox+PW*.55,fy=PH*.86-Math.abs(Math.sin(t*.0022))*16;
+  ctx.fillStyle='#6ec8e8';ctx.beginPath();ctx.ellipse(fx2,fy,20,9,-.5,0,7);ctx.fill();tri(fx2-16,fy+6,fx2-30,fy-4,fx2-28,fy+14,'#3f9db8');circ(fx2+11,fy-3,2.6,'#14102a');
+  ctx.strokeStyle='rgba(255,247,232,.7)';ctx.beginPath();ctx.arc(fx2,PH*.885,20,0,7);ctx.stroke()}
+ ctx.restore();
+ // frame + caption
+ ctx.strokeStyle=side?'#6d52b3':'#ffc95e';ctx.lineWidth=3;rr(ox+1,1,PW-2,PH-2,14);ctx.stroke();
+ ctx.fillStyle='rgba(20,16,42,.82)';rr(ox+14,PH-38,side?118:128,26,13);ctx.fill();
+ ctx.fillStyle='#fff7e8';ctx.font='600 13px system-ui';ctx.textAlign='left';ctx.fillText(side?'② THE TWIN':'① THE ORIGINAL',ox+26,PH-20);
+}
+// ---------- game flow ----------
+function panelX(side){return side?PW+GAP:0}
+function startLevel(lv,keepScore){
+ level=lv;found=new Set();combo=1;hints=3;timeLeft=120+LEVELS[lv].diffs.length*14;playing=true;particles=[];floaters=[];hintPulse=null;
+ if(!keepScore)score=0;
+ $('levelName').textContent=`Level ${lv+1} · ${LEVELS[lv].name} (${LEVELS[lv].en}) — two harbours, almost twins. Click every difference, on either picture.`;
+ $('msg').textContent='Find them all before the lanterns go out…';$('overlay').style.display='none';
+ document.querySelectorAll('#levels button').forEach((b,i)=>b.classList.toggle('on',i===lv));
+ syncHud();
+}
+function syncHud(){
+ const L=LEVELS[level],left=L.diffs.length-found.size;
+ $('remainN').textContent=left;$('score').textContent=score;
+ $('time').textContent=Math.floor(Math.max(0,timeLeft)/60)+':'+String(Math.floor(Math.max(0,timeLeft)%60)).padStart(2,'0');
+ $('time').style.color=timeLeft<30?'#ff8a8a':'#ffc95e';
+ $('combo').textContent='×'+combo;$('hintBtn').textContent=`💡 Hint (${hints})`;
+ $('dots').innerHTML=L.diffs.map(d=>`<div class="dot ${found.has(d)?'found':''}"></div>`).join('');
+}
+function burst(x,y){for(let i=0;i<26;i++){const a=Math.random()*7,s=1+Math.random()*3.4;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1.4,life:1,c:['#ffc95e','#7ee2a0','#fff7e8','#e85d75'][i%4]})}}
+function guess(nx,ny,side){
+ if(!playing)return;
+ const L=LEVELS[level];
+ for(const id of L.diffs){if(found.has(id))continue;const d=DIFFS[id];
+  if(Math.hypot((nx-d.x)*PW,(ny-d.y)*PH)<d.r){
+   found.add(id);const pts=100*combo;score+=pts;combo=Math.min(5,combo+1);sGood();
+   burst(panelX(side)+d.x*PW,d.y*PH);floaters.push({x:panelX(side)+d.x*PW,y:d.y*PH-44,text:'+'+pts,life:1});
+   $('msg').textContent='✓ Found: '+d.label+'. '+(L.diffs.length-found.size)+' to go.';
+   syncHud();
+   if(found.size===L.diffs.length)levelDone();
+   return}}
+ // wrong
+ combo=1;timeLeft=Math.max(0,timeLeft-8);shake=8;sBad();$('msg').textContent='✗ Not a difference — 8 seconds gone. Look again…';syncHud();
+}
+function levelDone(){
+ playing=false;const bonus=Math.floor(timeLeft)*5;score+=bonus;sWin();
+ if(score>best){best=score;localStorage.setItem('kembar-best',best)}
+ const last=level===LEVELS.length-1;
+ $('ovTitle').textContent=last?'🏆 Harbour master!':'🎉 Level complete!';
+ $('ovText').innerHTML=`Every difference found in <b>${LEVELS[level].name}</b>.<br>Time bonus +${bonus} · Score <b>${score}</b> · Best ${best}`+(last?'<br>You cleared all five harbours. The twins can rest now.':'');
+ $('ovBtn').textContent=last?'Play again from Level 1':'Next level →';
+ $('overlay').style.display='flex';syncHud();
+}
+function timeUp(){
+ playing=false;sBad();
+ $('ovTitle').textContent='🕯️ The lanterns went out';
+ $('ovText').innerHTML=`${LEVELS[level].diffs.length-found.size} difference(s) stayed hidden in <b>${LEVELS[level].name}</b>.<br>Score <b>${score}</b> — the green rings show what you found; try again.`;
+ $('ovBtn').textContent='Retry this level';$('overlay').style.display='flex';
+}
+function useHint(){
+ if(!playing||hints<=0)return;const left=LEVELS[level].diffs.filter(d=>!found.has(d));if(!left.length)return;
+ hints--;const id=left[Math.floor(Math.random()*left.length)];hintPulse={id,until:performance.now()+2600};
+ score=Math.max(0,score-50);$('msg').textContent='💡 Hint (−50): watch the pulsing ring…';tone(1046,.2,'triangle',.1);syncHud();
+}
+// ---------- input ----------
+cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*(W/r.width),y=(e.clientY-r.top)*(H/r.height);
+ const side=x>PW+GAP/2?1:0;guess((x-panelX(side))/PW,y/PH,side)});
+addEventListener('keydown',e=>{
+ const step=.035;
+ if(e.key==='ArrowLeft'){reticle.x=Math.max(.02,reticle.x-step);e.preventDefault()}
+ else if(e.key==='ArrowRight'){reticle.x=Math.min(.98,reticle.x+step);e.preventDefault()}
+ else if(e.key==='ArrowUp'){reticle.y=Math.max(.02,reticle.y-step);e.preventDefault()}
+ else if(e.key==='ArrowDown'){reticle.y=Math.min(.98,reticle.y+step);e.preventDefault()}
+ else if(e.key==='Tab'){reticle.side=1-reticle.side;e.preventDefault()}
+ else if(e.key==='Enter'||e.key===' ')guess(reticle.x,reticle.y,reticle.side);
+ else if(e.key==='h'||e.key==='H')useHint();
+ else if(e.key==='r'||e.key==='R')startLevel(level,true);
+ else if(e.key==='m'||e.key==='M')toggleSound();
+ else if(e.key>='1'&&e.key<='5')startLevel(+e.key-1,false);
+});
+function toggleSound(){muted=!muted;$('soundBtn').textContent=muted?'🔇 Muted':'🔊 Sound'}
+$('hintBtn').onclick=useHint;$('restartBtn').onclick=()=>startLevel(level,true);$('soundBtn').onclick=toggleSound;
+$('ovBtn').onclick=()=>startLevel(level===LEVELS.length-1&&found.size===LEVELS[level].diffs.length?0:(found.size===LEVELS[level].diffs.length?level+1:level),!(level===LEVELS.length-1&&found.size===LEVELS[level].diffs.length));
+LEVELS.forEach((L,i)=>{const b=document.createElement('button');b.textContent=(i+1)+' · '+L.en;b.onclick=()=>startLevel(i,false);$('levels').appendChild(b);$('levels').append(' ')});
+// ---------- screenshot staging: ?shot=play|hint|win|title ----------
+if(shot){
+ const L=LEVELS[level];
+ if(shot==='play'||shot==='hint'){L.diffs.slice(0,Math.ceil(L.diffs.length/2)).forEach(d=>found.add(d));score=found.size*150;combo=3;timeLeft=154;
+  $('msg').textContent='✓ Found: '+DIFFS[L.diffs[1]].label+'. '+(L.diffs.length-found.size)+' to go.';
+  if(shot==='hint')hintPulse={id:L.diffs[L.diffs.length-1],until:performance.now()+60000};}
+ if(shot==='win'){L.diffs.forEach(d=>found.add(d));score=2450;timeLeft=87;setTimeout(levelDone,50)}
+ if(shot==='title'){score=0;timeLeft=218;$('msg').textContent='Level 5 · twelve differences hide in the dawn harbour…'}
+}
+// ---------- main loop ----------
+let last=performance.now();
+function frame(now){
+ const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(playing&&!shot){timeLeft-=dt;if(timeLeft<=0){timeLeft=0;timeUp()}syncHud()}
+ ctx.clearRect(0,0,W,H);ctx.save();
+ if(shake>0){ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.85;if(shake<.4)shake=0}
+ drawScene(0,0,now);drawScene(PW+GAP,1,now);
+ // found markers on BOTH pictures
+ for(const id of found){const d=DIFFS[id];for(const side of[0,1]){const x=panelX(side)+d.x*PW,y=d.y*PH;
+  ctx.strokeStyle='#7ee2a0';ctx.lineWidth=4;ctx.beginPath();ctx.arc(x,y,d.r*.72,0,7);ctx.stroke();
+  ctx.strokeStyle='rgba(126,226,160,.4)';ctx.lineWidth=9;ctx.beginPath();ctx.arc(x,y,d.r*.72,0,7);ctx.stroke();
+  circ(x+d.r*.5,y-d.r*.5,11,'#7ee2a0');ctx.fillStyle='#173a2a';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText('✓',x+d.r*.5,y-d.r*.5+4.5)}}
+ // hint pulse
+ if(hintPulse&&now<hintPulse.until){const d=DIFFS[hintPulse.id],p=1+Math.sin(now*.012)*.25;
+  for(const side of[0,1]){ctx.strokeStyle='#ffc95e';ctx.lineWidth=4;ctx.setLineDash([10,8]);ctx.beginPath();ctx.arc(panelX(side)+d.x*PW,d.y*PH,d.r*p,0,7);ctx.stroke();ctx.setLineDash([])}}
+ // brass reticle (keyboard)
+ const rx=panelX(reticle.side)+reticle.x*PW,ry=reticle.y*PH;
+ ctx.strokeStyle='rgba(255,201,94,.9)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(rx,ry,17,0,7);ctx.stroke();
+ line(rx-25,ry,rx-9,ry,'rgba(255,201,94,.9)',2);line(rx+9,ry,rx+25,ry,'rgba(255,201,94,.9)',2);
+ line(rx,ry-25,rx,ry-9,'rgba(255,201,94,.9)',2);line(rx,ry+9,rx,ry+25,'rgba(255,201,94,.9)',2);
+ // particles + floaters
+ particles=particles.filter(p=>p.life>0);particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.07;p.life-=.022;ctx.globalAlpha=p.life;circ(p.x,p.y,3.4,p.c)});ctx.globalAlpha=1;
+ floaters=floaters.filter(f=>f.life>0);floaters.forEach(f=>{f.y-=.8;f.life-=.016;ctx.globalAlpha=f.life;ctx.fillStyle='#ffc95e';ctx.font='bold 24px system-ui';ctx.textAlign='center';ctx.fillText(f.text,f.x,f.y)});ctx.globalAlpha=1;
+ ctx.restore();requestAnimationFrame(frame);
+}
+startLevel(level,false);
+if(shot){const L=LEVELS[level];if(shot==='play'||shot==='hint'){found=new Set(L.diffs.slice(0,Math.ceil(L.diffs.length/2)));score=found.size*150;combo=3;timeLeft=154;
+ $('msg').textContent='✓ Found: '+DIFFS[L.diffs[1]].label+'. '+(L.diffs.length-found.size)+' to go.';
+ if(shot==='hint')hintPulse={id:L.diffs[L.diffs.length-1],until:performance.now()+60000}}
+ if(shot==='win'){found=new Set(L.diffs);score=2450;timeLeft=87;setTimeout(levelDone,60)}
+ if(shot==='title'){timeLeft=218;$('msg').textContent='Twelve differences hide in this harbour — how fast are your eyes?'}
+ syncHud()}
+requestAnimationFrame(frame);
+</script></body></html>
